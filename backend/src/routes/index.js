@@ -11,6 +11,7 @@ import controllerUser from '../controllers/controller.user.js';
 import controllerExtra from '../controllers/controller.extra.js'
 import controllerFisico from '../controllers/controller.fisico.js';
 import controllerSuspenso from '../controllers/controller.suspenso.js';
+import controllerDelivery from '../controllers/controller.delivery.js';
 dotenv.config({ path: './src/.env' });
 
 const routes = Router();
@@ -49,5 +50,10 @@ routes.put("/suspenso/assign", ValidateToken, controllerSuspenso.updateInternalD
 routes.get("/suspenso/edit/:id_suspenso", ValidateToken, controllerSuspenso.getSuspensoById);
 routes.put("/suspenso/edit/:id_suspenso", ValidateToken, controllerSuspenso.updateSuspenso);
 routes.delete("/suspenso/delete/:id_suspenso", ValidateToken, controllerSuspenso.deleteSuspenso);
+
+// Status de entrega
+routes.put("/extra/delivered", ValidateToken, controllerDelivery.setDelivered('extra'));
+routes.put("/fisico/delivered", ValidateToken, controllerDelivery.setDelivered('fisico'));
+routes.put("/suspenso/delivered", ValidateToken, controllerDelivery.setDelivered('suspenso'));
 
 export default routes;
