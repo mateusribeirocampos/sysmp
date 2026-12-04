@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Modal } from '../components/Modal';
 import { DocumentosNoPrazo } from '../components/DocumentosNoPrazo';
 import { extrasService, fisicosService, suspensoService } from '@/services/api';
+import { importLocalDeliveries } from '../services/delivery';
 import { Extras, Fisicos, Suspensos } from '@/types';
 
 export function Dashboard() {
@@ -24,21 +25,12 @@ export function Dashboard() {
     // Carregar os documentos extras e físicos de forma assíncrona
     const fetchDocuments = async () => {
       try {
-        // Verificar documentos entregues
-        const savedDeliveredExtras = localStorage.getItem('deliveredExtras');
-        const deliveredExtras = savedDeliveredExtras ? JSON.parse(savedDeliveredExtras) : [];
-        const savedDeliveredFisicos = localStorage.getItem('deliveredFisicos');
-        const deliveredFisicos = savedDeliveredFisicos ? JSON.parse(savedDeliveredFisicos) : [];
-        // salva na constante savedDeliveredSuspensos o que estava no localStorare
-        const savedDeliveredSuspensos = localStorage.getItem('deliveredSuspensos');
-        const deliveredSuspensos = savedDeliveredSuspensos ? JSON.parse(savedDeliveredSuspensos) : [];
-
         // Buscar os extras
         const extrasResponse = await extrasService.getAll();
         //console.log('Dados de extrajudiciais retornados pela API:', extrasResponse);
         
         // Processar as datas com o mesmo ajuste usado em Extras.tsx
-        const processedExtras = extrasResponse.map((doc: Extras) => {
+        const processedExtras = (await importLocalDeliveries('extra', extrasResponse, (doc) => doc.id_extra)).map((doc: Extras) => {
           const receivedDate = new Date(doc.receivedAt);
           const deliveryDate = new Date(doc.deliveryDeadLine);
 
@@ -54,7 +46,7 @@ export function Dashboard() {
             ...doc,
             receivedAt: adjustedReceivedDate,
             deliveryDeadLine: adjustedDeliveryDate,
-            isDelivered: deliveredExtras.includes(doc.idDocument)
+            isDelivered: Boolean(doc.deliveredAt)
           };
         });
         
@@ -67,7 +59,7 @@ export function Dashboard() {
         //console.log('Dados de físicos retornados pela API:', fisicosResponse);
         
         // Processar as datas com o mesmo ajuste usado em Fisicos.tsx
-        const processedFisicos = fisicosResponse.map((doc: Fisicos) => {
+        const processedFisicos = (await importLocalDeliveries('fisico', fisicosResponse, (doc) => doc.id_fisico)).map((doc: Fisicos) => {
           const receivedDate = new Date(doc.receivedAt);
           const deliveryDate = new Date(doc.deliveryDeadLine);
 
@@ -83,7 +75,7 @@ export function Dashboard() {
             ...doc,
             receivedAt: adjustedReceivedDate,
             deliveryDeadLine: adjustedDeliveryDate,
-            isDelivered: deliveredFisicos.includes(doc.idDocument)
+            isDelivered: Boolean(doc.deliveredAt)
           };
         });
         
@@ -93,7 +85,7 @@ export function Dashboard() {
 
         // Buscar os suspensos
         const suspensosResponse = await suspensoService.getAll();
-        const processedSuspensos = suspensosResponse.map((doc: Suspensos) => {
+        const processedSuspensos = (await importLocalDeliveries('suspenso', suspensosResponse, (doc) => doc.id_suspenso)).map((doc: Suspensos) => {
           const receivedDate = new Date(doc.receivedAt);
           const deliveryDate = new Date(doc.deliveryDeadLine);
 
@@ -109,7 +101,7 @@ export function Dashboard() {
             ...doc,
             receivedAt: adjustedReceivedDate,
             deliveryDeadLine: adjustedDeliveryDate,
-            isDelivered: deliveredSuspensos.includes(doc.idDocument),
+            isDelivered: Boolean(doc.deliveredAt),
           };
         });
         // Filtrar apenas documentos não entregues para a lista

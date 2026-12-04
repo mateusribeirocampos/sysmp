@@ -15,6 +15,8 @@ export interface Extras {
   internalDeliveryUserId: number
   message: string
   isDelivered?: boolean; // Add the isDelivered property as optional
+  deliveredAt?: string | null
+  deliveredBy?: number | null
 }
 
 export interface Fisicos {
@@ -26,6 +28,8 @@ export interface Fisicos {
   internalDeliveryUserId: number
   message: string;
   isDelivered?: boolean; // Add the isDelivered property as optional
+  deliveredAt?: string | null
+  deliveredBy?: number | null
 }
 
 export interface Suspensos {
@@ -37,6 +41,8 @@ export interface Suspensos {
   internalDeliveryUserId: number
   message: string;
   isDelivered?: boolean;
+  deliveredAt?: string | null
+  deliveredBy?: number | null
 }
 
 export interface AuthResponse {

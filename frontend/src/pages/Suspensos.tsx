@@ -5,11 +5,14 @@ import { userService } from '@/services/api';
 import type { User, Suspensos } from '@/types';
 import { Modal } from '@/components/Modal';
 import { useSocketEvent } from '../services/websocket';
+import { applyDeliveries, importLocalDeliveries, setDelivered } from '../services/delivery';
+import type { DeliveryUpdate } from '../services/delivery';
 
 // Definição do tipo para os eventos de WebSocket
 interface WebSocketEvent {
   type: 'extra' | 'fisico' | 'suspenso' | 'user';
-  action: 'create' | 'update' | 'delete';
+  action: 'create' | 'update' | 'delete' | 'delivery';
+  documents?: DeliveryUpdate[];
   id?: string | number;
 }
 
@@ -20,7 +23,7 @@ export function Suspensos() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>('');
   const [updatingDocuments, setUpdatingDocuments] = useState<string[]>([]);
-  const [deliveredDocuments, setDeliveredDocuments] = useState<string[]>([]);
+  const [savingDelivery, setSavingDelivery] = useState<number[]>([]);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [suspensoToDelete, setSuspensoToDelete] = useState<number | null>(null);
 
@@ -37,17 +40,16 @@ export function Suspensos() {
   useEffect(() => {
     loadDocuments();
     loadAllUsers(); // Carregar todos os usuários disponíveis
-    // Carregar documentos entregues do localStorage se existirem
-    const savedDelivered = localStorage.getItem('deliveredSuspensos');
-    if (savedDelivered) {
-      setDeliveredDocuments(JSON.parse(savedDelivered));
-    }
   }, []);
 
   // Adicionar esta parte para escutar eventos de WebSocket
   useSocketEvent<WebSocketEvent>('data-changed', (data) => {
     // Quando recebe notificação de mudança nos dados, recarrega os dados
     if (data.type === 'suspenso') {
+      if (data.action === 'delivery') {
+        setSuspensosList((list) => applyDeliveries(list, data.documents ?? [], (doc) => doc.id_suspenso));
+        return;
+      }
       console.log('Dados de suspensos alterados:', data);
       loadDocuments();
     }
@@ -86,6 +88,20 @@ export function Suspensos() {
     }
   };
 
+  // Marca ou desfaz a entrega; o status é compartilhado por todos os usuários
+  const toggleDelivered = async (document: Suspensos) => {
+    const id = document.id_suspenso;
+    try {
+      setSavingDelivery((prev) => [...prev, id]);
+      const updates = await setDelivered('suspenso', [id], !document.deliveredAt);
+      setSuspensosList((list) => applyDeliveries(list, updates, (doc) => doc.id_suspenso));
+    } catch {
+      setError('Erro ao salvar o status de entrega');
+    } finally {
+      setSavingDelivery((prev) => prev.filter((saving) => saving !== id));
+    }
+  };
+
   const loadDocuments = async () => {
     try {
       setLoading(true);
@@ -113,11 +129,7 @@ export function Suspensos() {
         };
       });
 
-      setSuspensosList(processedSuspensos);
-
-      if (processedSuspensos.length === 0) {
-        localStorage.removeItem('deliveredSuspensos');
-      }
+      setSuspensosList(await importLocalDeliveries('suspenso', processedSuspensos, (doc) => doc.id_suspenso));
 
       const countSuspensos = await suspensoService.getCount()
       localStorage.setItem('suspensosCount', countSuspensos.toString());
@@ -401,7 +413,7 @@ export function Suspensos() {
                       const isExpired = daysRemaining < 0;
                       const isZeroTerm = daysRemaining == 0;
                       const isAlmostDead = daysRemaining > 0 && daysRemaining <= 3;
-                      const isDelivered = deliveredDocuments.includes(doc.idDocument);
+                      const isDelivered = Boolean(doc.deliveredAt);
                       return (
                         <tr
                           key={doc.idDocument}
@@ -521,24 +533,19 @@ export function Suspensos() {
                           <td className="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
                             <div className="flex justify-end space-x-2">
                               <button
-                                onClick={() => {
-                                  if (!isDelivered) {
-                                    setDeliveredDocuments((prev) => {
-                                      const updated = [...prev, doc.idDocument];
-                                      localStorage.setItem(
-                                        'deliveredSuspensos',
-                                        JSON.stringify(updated)
-                                      );
-                                      return updated;
-                                    });
-                                  }
-                                }}
-                                className={`rounded-full p-1.5 ${
+                                onClick={() => toggleDelivered(doc)}
+                                disabled={savingDelivery.includes(doc.id_suspenso)}
+                                aria-pressed={isDelivered}
+                                className={`rounded-full p-1.5 disabled:opacity-50 ${
                                   isDelivered
-                                    ? 'bg-green-100 text-green-600 cursor-default'
+                                    ? 'bg-green-100 text-green-600 hover:bg-green-200'
                                     : 'bg-white text-gray-400 hover:bg-green-50 hover:text-green-600 border border-gray-200'
                                 }`}
-                                title={isDelivered ? 'Documento entregue' : 'Marcar como entregue'}
+                                title={
+                                  doc.deliveredAt
+                                    ? `Entregue em ${new Date(doc.deliveredAt).toLocaleDateString('pt-BR')}. Clique para desfazer`
+                                    : 'Marcar como entregue'
+                                }
                               >
                                 <svg
                                   xmlns="http://www.w3.org/2000/svg"
