@@ -18,7 +18,7 @@ def key(role='anon', ref=REF):
 
 
 class PingTests(unittest.TestCase):
-    def run_ping(self, responses, api_key=None, table='service_health', url=None, ref=REF):
+    def run_ping(self, responses, api_key=None, table='service_health', url=None, ref=REF, reads=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'scenario.json').write_text(json.dumps(responses))
@@ -50,6 +50,9 @@ sys.exit(s.get('exit',0))
                        SUPABASE_PROJECT_REF=REF, SUPABASE_ANON_KEY=api_key or key(), SUPABASE_MONITOR_TABLE=table)
             env.pop('SUPABASE_URL', None)
             env.pop('SUPABASE_API_KEY', None)
+            env.pop('SUPABASE_READS', None)
+            if reads is not None:
+                env['SUPABASE_READS'] = reads
             if url is not None:
                 env['SUPABASE_URL'] = url
             if ref is None:
@@ -98,6 +101,12 @@ sys.exit(s.get('exit',0))
         self.assertEqual(self.run_ping([{'body': ROW}], api_key='sb_publishable_test'), (0, 1, []))
         self.assertEqual(self.run_ping([{'body': ROW}], api_key='sb_secret_test'), (1, 0, []))
         self.assertEqual(self.run_ping([{'body': [{'id': 'category'}]}], api_key=key('service_role'), table='categories'), (0, 1, []))
+
+    def test_several_reads_per_run(self):
+        self.assertEqual(self.run_ping([{'body': ROW}], reads='5'), (0, 5, ['5'] * 4))
+        self.assertEqual(self.run_ping([{'body': ROW}, {'body': []}], reads='5'), (1, 4, ['5', '10', '20']))
+        for invalid in ['0', '11', 'x']:
+            self.assertEqual(self.run_ping([{'body': ROW}], reads=invalid), (1, 0, []))
 
 
 if __name__ == '__main__':
