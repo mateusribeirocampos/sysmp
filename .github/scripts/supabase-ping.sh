@@ -22,6 +22,11 @@ if [[ -z "$api_key" ]]; then
   exit 1
 fi
 monitor_table="${SUPABASE_MONITOR_TABLE:-service_health}"
+reads="${SUPABASE_READS:-1}"
+if [[ ! "$reads" =~ ^([1-9]|10)$ ]]; then
+  echo "SUPABASE_READS must be between 1 and 10" >&2
+  exit 1
+fi
 
 if [[ ! "$SUPABASE_PROJECT_REF" =~ ^[a-z]{20}$ ]]; then
   echo "Invalid Supabase project reference" >&2
@@ -73,28 +78,39 @@ validate_response() {
   fi
 }
 
-for attempt in 1 2 3; do
-  : > "$response_file"
-  # The conditional prevents bash -e from aborting retries on DNS/timeout errors.
-  if http_status=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-    "${headers[@]}" \
-    --output "$response_file" --write-out '%{http_code}' "$url"); then
-    curl_status=0
-  else
-    curl_status=$?
-  fi
+read_once() {
+  local attempt curl_status http_status
+  for attempt in 1 2 3; do
+    : > "$response_file"
+    # The conditional prevents bash -e from aborting retries on DNS/timeout errors.
+    if http_status=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+      "${headers[@]}" \
+      --output "$response_file" --write-out '%{http_code}' "$url"); then
+      curl_status=0
+    else
+      curl_status=$?
+    fi
 
-  echo "Attempt ${attempt}/3: curl exit=${curl_status}, HTTP=${http_status}"
-  if [[ "$curl_status" == 0 && "$http_status" == 200 ]] && validate_response; then
-    echo "Database monitoring row verified for ${SUPABASE_PROJECT_REF}"
-    exit 0
-  fi
+    echo "Attempt ${attempt}/3: curl exit=${curl_status}, HTTP=${http_status}"
+    if [[ "$curl_status" == 0 && "$http_status" == 200 ]] && validate_response; then
+      return 0
+    fi
 
-  echo "Database monitoring response failed validation" >&2
-  if (( attempt < 3 )); then
-    sleep "$((attempt * 10))"
+    echo "Database monitoring response failed validation" >&2
+    if (( attempt < 3 )); then
+      sleep "$((attempt * 10))"
+    fi
+  done
+  return 1
+}
+
+for ((read = 1; read <= reads; read++)); do
+  if (( read > 1 )); then
+    sleep 5
   fi
+  if ! read_once; then
+    echo "Supabase database check failed after 3 attempts" >&2
+    exit 1
+  fi
+  echo "Database monitoring row verified for ${SUPABASE_PROJECT_REF} (read ${read}/${reads})"
 done
-
-echo "Supabase database check failed after 3 attempts" >&2
-exit 1

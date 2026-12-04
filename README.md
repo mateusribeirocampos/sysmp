@@ -4,9 +4,7 @@
 
 Modern document management system designed specifically for small teams and workgroups. SYSMP streamlines document tracking, internal delivery workflows, and deadline management without the complexity of enterprise solutions. Built with React frontend and Node.js backend.
 
-![SYSMP Preview](https://via.placeholder.com/800x400.png?text=SYSMP+Interface+Preview)
-
-## Arquitetura do Sistema
+## System Architecture
 
 ```mermaid
 graph TD
@@ -16,6 +14,7 @@ graph TD
         B --> D[UserService]
         B --> E[ExtrasService]
         B --> F[FisicosService]
+        B --> M[SuspensosService]
     end
 
     subgraph Backend
@@ -23,10 +22,12 @@ graph TD
         H --> I[Controllers]
         I --> J[Services]
         J --> K[Repositories]
-        K --> L[(SQLite Database)]
+        K --> L[(PostgreSQL - Supabase)]
+        N[Socket.IO] --- G
     end
 
     B <-->|HTTP/JWT| G
+    A <-->|WebSocket/JWT| N
 
     style A fill:#48781e,stroke:#333,stroke-width:2px
     style G fill:#422673,stroke:#333,stroke-width:2px
@@ -41,24 +42,25 @@ sequenceDiagram
     participant React as Frontend React
     participant API as API Service
     participant Express as Backend Express
-    participant DB as SQLite Database
+    participant DB as PostgreSQL
 
     User->>React: User interaction
-   React->>API: service call (axios)
-   API->>Express: HTTP request with JWT
-   Express->>Express: token validation
-   Express->>DB: Query/Operation
-   DB->>Express: Result
-   Express->>API: JSON response
-   API->>React: Processed data
-   React->>User: Interface update
+    React->>API: service call (axios)
+    API->>Express: HTTP request with JWT
+    Express->>Express: token validation
+    Express->>DB: Query/Operation
+    DB->>Express: Result
+    Express->>API: JSON response
+    API->>React: Processed data
+    React->>User: Interface update
 ```
 
 ## Features
 
 - **User Authentication** - Secure login system with token-based authentication (no public registration - user accounts managed by admin)
 - **Dashboard Analytics** - Visual document statistics and deadline tracking for better team oversight
-- **Document Management** - Track document metadata, status, and ownership (document content remains external)
+- **Document Management** - Track metadata and ownership of extrajudicial, physical and suspended documents (content remains external)
+- **Real-Time Updates** - Changes are signalled to connected users over Socket.IO
 - **Internal Delivery System** - Record and monitor document handoffs between team members
 - **Deadline Tracking** - Automated countdown for document due dates with visual indicators
 - **User Management** - Role-based access control (Admin/User) for appropriate permissions
@@ -78,100 +80,92 @@ SYSMP focuses on **document metadata management** rather than document storage:
 
 ### Frontend
 
-- **Framework**: React ^18 with TypeScript 5.8.2
-- **Build Tool**: Vite 6.2.5
-- **Styling**: Tailwind CSS 3.4.17
-- **Routing**: React Router 6.30.0
-- **HTTP Client**: Axios 1.8.4
+- **Framework**: React 18 with TypeScript 5
+- **Build Tool**: Vite 8
+- **Styling**: Tailwind CSS 3
+- **Routing**: React Router 7
+- **HTTP Client**: Axios
+- **Real Time**: Socket.IO client
 
 ### Backend
 
-- **Runtime**: Node.js 22.x
-- **Framework**: Express.js
-- **Database**: SQLite -> PostgreSQL (supabase)
+- **Runtime**: Node.js 22
+- **Framework**: Express 4 (plain JavaScript, ES modules)
+- **Database**: PostgreSQL (Supabase), accessed with `pg`
 - **Authentication**: JWT (JSON Web Tokens)
+- **Real Time**: Socket.IO
+
+### Hosting
+
+- **Frontend**: Vercel
+- **Backend**: Render
+- **Database**: Supabase, with a GitHub Actions workflow that reads it on a schedule
 
 ## Project Structure
 
-```tree
+```text
 sysmp/
-├── frontend/        # React frontend application
-├── backend/         # Node.js API and server
-├── docs/            # Documentation for both components
-└── scripts/         # Utility scripts for development
+├── frontend/            # React application
+├── backend/
+│   ├── src/             # API: routes, controllers, services, repositories
+│   └── test/            # Authentication and authorization tests
+└── .github/             # Supabase ping workflow and its script
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-Ensure you have the following installed:
-
-- Node.js 22.11.0
-- npm 9.x+ or yarn 1.x+
-
-### Frontend Setup
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/mateusribeirocampos/sysmp.git
-   cd sysmp/frontend
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   npm install
-   # or
-   yarn
-   ```
-
-3. Create an environment file:
-
-   ```bash
-   cp .env.example .env.local
-   ```
-
-   Update the environment variables in `.env.local` as needed.
-
-4. Start the development server:
-
-   ```bash
-   npm run dev
-   # or
-   yarn dev
-   ```
+- Node.js 22.12 or newer
+- npm
+- A PostgreSQL database with the application tables (the schema is not included in this repository)
 
 ### Backend Setup
 
-1. Navigate to the backend directory:
+1. Clone the repository and install dependencies:
 
    ```bash
-   cd ../backend
-   ```
-
-2. Install dependencies:
-
-   ```bash
+   git clone https://github.com/mateusribeirocampos/sysmp.git
+   cd sysmp/backend
    npm install
-   # or
-   yarn
    ```
 
-3. Configure environment variables:
+2. Create the environment file:
 
    ```bash
    cp .env.example .env
    ```
 
-4. Start the backend server:
+   Set `JWT_SECRET` and either `DATABASE_URL` or the `DB_*` variables.
+
+3. Start the server (port `3000` by default):
 
    ```bash
    npm run dev
-   # or
-   yarn dev
    ```
+
+### Frontend Setup
+
+1. From the `backend` directory, in another terminal:
+
+   ```bash
+   cd ../frontend
+   npm install
+   cp .env.example .env.local
+   ```
+
+2. Start the development server (port `5173`):
+
+   ```bash
+   npm run dev
+   ```
+
+### Tests and Build
+
+```bash
+cd backend && node --experimental-test-module-mocks --test
+cd frontend && npm run build
+```
 
 ## Roadmap
 
@@ -207,8 +201,6 @@ We welcome contributions! Please follow these steps:
    ```
 
 5. Open a Pull Request.
-
-**_Please adhere to our [Code of Conduct](CODE_OF_CONDUCT.md)._**
 
 ## License
 
